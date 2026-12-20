@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#07111e"><title>鸿福蓝牙雷达</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 25%,#17334c,#091727 55%,#050b13);color:#f2f7ff;font-family:system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:520px;margin:auto;padding:24px 18px 30px}.head{text-align:center}.head h1{font-size:25px;letter-spacing:2px;margin:4px 0 5px}.sub{font-size:12px;color:#8ea6bf;letter-spacing:1px}
+.pill{display:inline-block;margin:14px auto 4px;padding:6px 12px;border:1px solid #31506c;border-radius:30px;color:#9ec5df;font-size:12px}
+.card{margin-top:15px;padding:17px;border-radius:24px;border:1px solid #28425b;background:linear-gradient(145deg,#14283ddd,#0b1929ee);box-shadow:0 18px 50px #0006}
+.radar{width:min(82vw,350px);height:min(82vw,350px);max-height:350px;max-width:350px;margin:6px auto 14px;position:relative;border-radius:50%;display:grid;place-items:center;--heat:#238cff;background:radial-gradient(circle,var(--heat) 0%,transparent 65%);background-size:100% 100%}
+.radar:before{content:"";position:absolute;inset:2%;border-radius:50%;border:1px solid color-mix(in srgb,var(--heat),transparent 30%);box-shadow:0 0 30px color-mix(in srgb,var(--heat),transparent 60%),inset 0 0 25px #0008}
+.ring{position:absolute;border:1px solid #8aaac044;border-radius:50%;inset:18%}.ring.r2{inset:36%}.axis{position:absolute;background:#8aaac033}.axis.x{height:1px;width:100%}.axis.y{width:1px;height:100%}
+.sweep{position:absolute;inset:3%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 78%,color-mix(in srgb,var(--heat),transparent 60%) 100%);animation:spin 4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}.core{position:relative;z-index:2;text-align:center}.big{font-size:48px;font-weight:800;line-height:1}.unit{font-size:13px;color:#b5c9dc;margin-top:7px}.state{font-size:14px;font-weight:700;color:var(--heat);margin-top:13px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#071321aa;border:1px solid #ffffff12;border-radius:15px;padding:13px}.label{font-size:11px;color:#91a8bf}.val{font-size:23px;font-weight:750;margin-top:5px}
+.track{height:8px;background:#263b50;border-radius:20px;margin-top:12px;overflow:hidden}.fill{height:100%;width:0;background:linear-gradient(90deg,#268dff,#40d6aa,#ffe15b,#ff8a32,#ff302d);transition:width .3s}
+button{width:100%;border:0;border-radius:14px;padding:15px;margin-top:14px;background:#70d5ff;color:#061321;font-size:15px;font-weight:800}button.stop{background:#29445d;color:#eaf5ff}
+canvas{width:100%;height:75px;margin-top:12px}.note{font-size:11px;color:#8ea4b9;line-height:1.7;margin:13px 2px 0}
+</style></head><body><main>
+<header class="head"><h1>鸿福蓝牙雷达</h1><div class="sub">ESP32-C3 · REAL BLE RSSI TRACKER</div><div class="pill" id="device">目标：HONGFU-FINDER</div></header>
+<section class="card">
+<div class="radar" id="radar"><div class="sweep"></div><div class="ring"></div><div class="ring r2"></div><div class="axis x"></div><div class="axis y"></div><div class="core"><div class="big" id="distance">--</div><div class="unit">估算距离 · 米</div><div class="state" id="state">等待开始扫描</div></div></div>
+<div class="metrics"><div class="metric"><div class="label">实时蓝牙信号</div><div class="val" id="rssi">-- dBm</div></div><div class="metric"><div class="label">接近程度</div><div class="val" id="near">--%</div></div></div>
+<div class="track"><div class="fill" id="fill"></div></div><canvas id="chart" width="700" height="150"></canvas>
+<button id="scan">开始真实扫描</button>
+<div class="note">数据来自 Android BLE 扫描回调，不是模拟信号。距离由 RSSI 模型估算，受墙壁、人体遮挡、手机天线和环境多径影响，并非精确测距。</div>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);let scanning=false,vals=[];
+function draw(){let c=$('chart'),x=c.getContext('2d'),w=c.width,h=c.height;x.clearRect(0,0,w,h);x.strokeStyle='#7892aa33';for(let i=1;i<4;i++){x.beginPath();x.moveTo(0,h*i/4);x.lineTo(w,h*i/4);x.stroke()}if(vals.length<2)return;x.beginPath();vals.forEach((v,i)=>{let px=i/(Math.max(44,vals.length-1))*w,py=h-(v+100)/70*h;i?x.lineTo(px,py):x.moveTo(px,py)});x.strokeStyle='#72dcff';x.lineWidth=4;x.stroke()}
+function setReading(r){let d=Math.max(.1,Math.min(99,Math.pow(10,(-59-r)/20))),p=Math.max(0,Math.min(100,Math.round((r+100)/65*100))),t=Math.max(0,Math.min(1,(r+90)/55)),hue=220*(1-t),color=`hsl(${hue},95%,58%)`;$('distance').textContent=d>=10?d.toFixed(0):d.toFixed(1);$('rssi').textContent=r+' dBm';$('near').textContent=p+'%';$('fill').style.width=p+'%';$('radar').style.setProperty('--heat',color);$('state').style.color=color;$('state').textContent=r>-48?'就在附近！':r>-60?'非常接近':r>-70?'正在靠近':r>-82?'信号较弱':'距离较远';vals.push(r);if(vals.length>45)vals.shift();draw()}
+function setState(s){$('state').textContent=s}
+$('scan').onclick=()=>{if(!window.AndroidBle){setState('请在鸿福蓝牙雷达 APP 中打开');return}if(!scanning){AndroidBle.startScan();scanning=true;$('scan').textContent='停止扫描';$('scan').classList.add('stop')}else{AndroidBle.stopScan();scanning=false;$('scan').textContent='开始真实扫描';$('scan').classList.remove('stop');setState('扫描已停止')}};
+window.onBleReading=(r)=>setReading(Number(r));
+window.onBleState=(s)=>setState(String(s));
+window.onBleLost=()=>{$('distance').textContent='--';$('rssi').textContent='-- dBm';$('near').textContent='--%';$('fill').style.width='0';setState('未收到目标信号')};
+</script></body></html>
